@@ -1,0 +1,35 @@
+# clasp 固有 (Script ID 漏洩防止)
+.clasp.json
+src/.clasp.json
+
+# Bootstrap は絶対に commit しない (シークレット含む)
+Bootstrap.gs
+src/Bootstrap.gs
+
+# 環境変数
+.env
+.env.*
+!.env.example
+
+# Node
+node_modules/
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+
+# Python (docx build)
+__pycache__/
+*.pyc
+*.pyo
+.venv/
+venv/
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Editor
+.vscode/
+.idea/
+*.swp
+*.swo

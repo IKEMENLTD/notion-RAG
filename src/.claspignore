@@ -1,0 +1,9 @@
+README.md
+IMPLEMENTATION_MANUAL.md
+Appendix_A_sources.md
+.claspignore
+.clasp.json
+.git/**
+.gitignore
+node_modules/**
+Bootstrap.gs

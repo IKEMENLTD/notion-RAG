@@ -1,0 +1,57 @@
+name: Validate sources
+
+on: [push, pull_request]
+
+jobs:
+  lint-gs:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check Config.gs is placeholder-only
+        run: |
+          if grep -E "NOTION_[A-Z_]+_ID: '[0-9a-f]{8}-" src/Config.gs | grep -v 'xxxxxxxx'; then
+            echo "::error::Config.gs contains real Notion IDs (not placeholders). Redact before commit."
+            exit 1
+          fi
+      - name: Check appsscript.json has V8 + webapp config
+        run: |
+          python -c "
+          import json
+          d = json.load(open('src/appsscript.json'))
+          assert d.get('runtimeVersion') == 'V8', 'runtimeVersion must be V8'
+          assert 'webapp' in d, 'webapp config required'
+          assert d['webapp']['executeAs'] == 'USER_DEPLOYING', 'executeAs must be USER_DEPLOYING'
+          assert d['webapp']['access'] == 'ANYONE_ANONYMOUS', 'access must be ANYONE_ANONYMOUS'
+          assert 'script.external_request' in ' '.join(d.get('oauthScopes', [])), 'external_request scope required'
+          print('appsscript.json OK')
+          "
+      - name: Check no secrets committed
+        run: |
+          PATTERNS=('ntn_[A-Za-z0-9]{20,}' 'secret_[A-Za-z0-9]{20,}' 'sk-ant-[A-Za-z0-9_-]{20,}' '^TLDV_API_KEY=' '^ANTHROPIC_API_KEY=')
+          for p in "${PATTERNS[@]}"; do
+            if grep -rE "$p" src/ docs/ .claude/ 2>/dev/null; then
+              echo "::error::Possible secret leak matching pattern: $p"
+              exit 1
+            fi
+          done
+          echo "No secret patterns found."
+      - name: Check no real Notion UUIDs leaked
+        run: |
+          # Real UUID pattern (hex8-hex4-hex4-hex4-hex12), excluding placeholder
+          # Allowed: 'xxxxxxxx-...' placeholder, or docstring examples with 'a1b2c3d4-...' leading pattern
+          MATCHES=$(grep -rhE '[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}' src/ docs/ .claude/ 2>/dev/null \
+            | grep -vE 'xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx' \
+            | grep -vE '^a1b2c3d4-|^b2c3d4e5-|^c3d4e5f6-|^d4e5f6a7-' || true)
+          if [ -n "$MATCHES" ]; then
+            echo "::error::Real-looking Notion UUID detected (not a placeholder/example):"
+            echo "$MATCHES"
+            exit 1
+          fi
+          # Also check for UUID without hyphens (32 hex chars in a row) outside code blocks
+          HEX=$(grep -rhE '\b[0-9a-f]{32}\b' src/ docs/ .claude/ 2>/dev/null \
+            | grep -vE 'a1b2c3d4e5f6|b2c3d4e5f6a7|c3d4e5f6a7b8|d4e5f6a7b8c9' || true)
+          if [ -n "$HEX" ]; then
+            echo "::warning::32-char hex string found (may be real UUID without hyphens):"
+            echo "$HEX"
+          fi
+          echo "No real UUIDs leaked."
